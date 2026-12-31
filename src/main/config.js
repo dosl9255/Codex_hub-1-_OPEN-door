@@ -4,6 +4,7 @@ const path = require('node:path');
 
 const SEND_MODES = ['batch', 'fill', 'copy'];
 const OPEN_IN = ['app', 'chrome'];
+const WIDGET_SIZES = ['small', 'medium', 'large'];
 const SLOTS = ['top', 'right', 'bottom', 'left'];
 
 const ai = (id, name, url, color, sendMode) => ({ id, name, url, color, openIn: 'app', sendMode, inBroadcast: true });
@@ -22,6 +23,7 @@ const DEFAULTS = Object.freeze({
   ],
   chromePath: '',
   autoSendAccepted: false,
+  widget: { size: 'medium', onTop: true, barOpen: true, position: null },
 });
 
 const defaults = () => structuredClone(DEFAULTS);
@@ -86,6 +88,13 @@ function validate(input, base = defaults()) {
   }
   if (typeof src.chromePath === 'string') config.chromePath = src.chromePath;
   if (typeof src.autoSendAccepted === 'boolean') config.autoSendAccepted = src.autoSendAccepted;
+  if (src.widget && typeof src.widget === 'object') {
+    const { size, onTop, barOpen, position } = src.widget;
+    if (WIDGET_SIZES.includes(size)) config.widget.size = size;
+    if (typeof onTop === 'boolean') config.widget.onTop = onTop;
+    if (typeof barOpen === 'boolean') config.widget.barOpen = barOpen;
+    if (position && [position.x, position.y].every(Number.isInteger)) config.widget.position = { x: position.x, y: position.y };
+  }
   return { config, errors };
 }
 
@@ -94,6 +103,13 @@ class ConfigStore {
     this.file = path.join(dir, 'config.json');
     this.notice = '';
     this.value = this.#load();
+  }
+
+  // 시작 알림은 한 번만 보여준다.
+  takeNotice() {
+    const text = this.notice;
+    this.notice = '';
+    return text;
   }
 
   #load() {

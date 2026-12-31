@@ -1,0 +1,2 @@
+AI 아이콘 출처: @lobehub/icons-static-svg 1.107.0 (MIT License, https://github.com/lobehub/lobe-icons)
+각 로고의 상표권은 해당 회사에 있으며, 서비스를 구분하기 위한 용도로만 사용합니다.

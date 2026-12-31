@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+<title>공용 질문</title>
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="compose.css">
+</head>
+<body>
+<form id="form">
+  <textarea id="prompt" placeholder="여러 AI에 보낼 질문" aria-label="질문"></textarea>
+  <p id="hint" class="hint"></p>
+  <p class="error" role="alert"></p>
+  <footer><div id="targets" role="group" aria-label="보낼 AI"></div><button class="primary" id="send">보내기</button></footer>
+</form>
+<section id="consent" hidden>
+  <strong>일괄 전송을 켤까요?</strong><p id="consentText"></p>
+  <footer><button class="quiet" id="no">취소</button><button class="primary" id="yes">동의하고 보내기</button></footer>
+</section>
+<script src="icons.js"></script>
+<script src="common.js"></script>
+<script src="compose.js"></script>
+</body>
+</html>

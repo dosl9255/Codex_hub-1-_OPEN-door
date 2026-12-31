@@ -4,27 +4,11 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
 <title>AI 런처</title>
+<link rel="stylesheet" href="base.css">
 <link rel="stylesheet" href="style.css">
 </head>
-<body data-screen="launcher">
-<header id="bar">
-  <button id="back" class="quiet">← 런처</button>
-  <nav id="tabs" aria-label="AI 화면"></nav>
-  <div id="tools"></div>
-</header>
-
-<main id="launcher">
-  <button id="openSettings" class="quiet">설정</button>
-  <div id="ring">
-    <button id="chrome"><span id="chromeMark" aria-hidden="true"></span>Chrome</button>
-  </div>
-  <button id="openCompose" class="primary">공용 질문</button>
-  <section id="shortcuts" aria-label="바로가기">
-    <div id="shortcutList"></div>
-    <button id="addShortcut" class="quiet">+ 추가</button>
-    <button id="editShortcuts" class="quiet" aria-pressed="false">편집</button>
-  </section>
-</main>
+<body data-screen="single">
+<header id="bar"><nav id="tabs" aria-label="AI 화면"></nav><div id="tools"></div></header>
 
 <main id="single"><div id="singleView" class="slot"></div></main>
 
@@ -36,29 +20,20 @@
   </form>
 </main>
 
-<dialog id="composeDialog">
-  <form id="composeForm">
-    <h2>공용 질문</h2>
-    <textarea id="prompt" rows="8" placeholder="여러 AI에 보낼 질문을 입력하세요" aria-label="질문"></textarea>
-    <fieldset id="targets"><legend>보낼 AI</legend></fieldset>
-    <p id="composeHint" class="hint"></p>
-    <p class="error" role="alert"></p>
-    <footer><button type="button" class="quiet" data-close>닫기</button><button class="primary" id="sendAll">보내기</button></footer>
-  </form>
-</dialog>
-
-<dialog id="settingsDialog">
+<main id="settings">
   <form id="settingsForm">
-    <h2>설정</h2>
+    <h2>AI</h2>
     <div id="aiRows"></div>
-    <div class="row chromeRow">
-      <label class="grow">Chrome 위치 <input id="chromePath" placeholder="비워 두면 자동으로 찾습니다"></label>
+    <h2>바로가기</h2>
+    <div id="shortcutList"></div>
+    <h2>Chrome</h2>
+    <div class="row">
+      <label class="grow">위치 <input id="chromePath" placeholder="비워 두면 자동으로 찾습니다"></label>
       <button type="button" id="pickChrome" class="quiet">찾아보기</button>
     </div>
-    <p class="error" role="alert"></p>
-    <footer><button type="button" class="quiet" data-close>취소</button><button class="primary">저장</button></footer>
+    <footer><p class="error" role="alert"></p><button class="primary">저장</button></footer>
   </form>
-</dialog>
+</main>
 
 <dialog id="shortcutDialog" class="small">
   <form id="shortcutForm">
@@ -75,6 +50,8 @@
   <footer><button class="quiet" id="confirmNo">취소</button><button class="primary" id="confirmYes"></button></footer>
 </dialog>
 <div id="toast" role="status"></div>
+<script src="icons.js"></script>
+<script src="common.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

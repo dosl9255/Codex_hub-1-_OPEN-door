@@ -1,0 +1,40 @@
+/* 1rem = 10px(보통 크기). 크기 설정은 rem만 바꿔 전체를 함께 키우고 줄인다. */
+html, body { background: transparent; height: auto; }
+#frame { position: relative; width: max-content; padding: .8rem 1rem 1.2rem .8rem; --wheel: 14.4rem; --navy: #17233a; }
+svg { display: block; }
+#wheel { position: relative; width: var(--wheel); height: var(--wheel); border-radius: 50%; filter: drop-shadow(0 .15rem .3rem #17233a66); touch-action: none; }
+#segments { width: 100%; height: 100%; }
+.seg { cursor: pointer; outline: none; }
+.seg .face { fill: #fff; transition: fill .12s; }
+.seg .logo { fill: var(--c); transition: fill .12s; pointer-events: none; }
+.seg text { fill: var(--c); font-size: 34px; font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.seg:hover .face, .seg:focus-visible .face { fill: var(--c); }
+.seg:hover .logo, .seg:focus-visible .logo, .seg:hover text, .seg:focus-visible text { fill: #fff; }
+.seg:active .face { filter: brightness(.85); }
+.seg circle { stroke: #fff; stroke-width: 2.5; display: none; }
+.seg[data-tone] circle { display: inline; }
+.seg[data-tone=busy] circle { fill: #4f8bf5; animation: pulse 1.2s infinite alternate; }
+.seg[data-tone=good] circle { fill: #2fb866; } .seg[data-tone=warn] circle { fill: #f2a81d; } .seg[data-tone=bad] circle { fill: #e5483f; }
+@keyframes pulse { to { opacity: .35; } }
+#chrome { position: absolute; inset: 31.5%; padding: 0; border-radius: 50%; background: var(--navy); display: grid; place-content: center; }
+#chromeMark { width: 2.9rem; height: 2.9rem; border-radius: 50%; transition: scale .12s; background: radial-gradient(circle, #3f7de0 0 26%, #fff 27% 36%, transparent 37%), conic-gradient(from -60deg, #d8483c 0 120deg, #eebb2f 0 240deg, #38934f 0); }
+#chrome:hover #chromeMark { scale: 1.12; }
+#ask { display: grid; place-content: center; width: 5.4rem; height: 2.7rem; margin: .7rem 0 0 calc((var(--wheel) - 5.4rem) / 2); padding: 0; border-radius: 99px; background: #2450d3; color: #fff; box-shadow: 0 .1rem .4rem #17233a66; }
+#ask:hover { background: #3a66e8; }
+#ask svg { width: 1.7rem; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linejoin: round; }
+
+/* 원 뒤에서 오른쪽으로 나오는 막대 */
+#bar { position: absolute; left: calc(.8rem + var(--wheel) / 2); top: calc(.8rem + var(--wheel) / 2 - 2.2rem); height: 4.4rem; padding: 0 .5rem 0 calc(var(--wheel) / 2 + .7rem); display: flex; align-items: center; background: var(--navy); border-radius: 0 2.2rem 2.2rem 0; box-shadow: 0 .15rem .5rem #17233a66; }
+#items { display: flex; align-items: center; gap: .5rem; margin-right: .3rem; }
+#items button { width: 3.1rem; height: 3.1rem; padding: 0; border-radius: .9rem; display: grid; place-content: center; color: #fff; background: #ffffff1f; }
+#items button:hover:enabled { background: #ffffff47; }
+#items button:disabled { opacity: .35; }
+#items svg { width: 1.8rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+#items img { width: 1.8rem; height: 1.8rem; border-radius: .3rem; display: block; }
+#items span { font-size: 1.5rem; font-weight: 700; line-height: 1; }
+#items i { width: 1px; height: 2.2rem; background: #ffffff40; }
+#fold { width: 2rem; height: 3.1rem; padding: 0; display: grid; place-content: center; color: #ffffffb3; }
+#fold:hover { color: #fff; }
+#fold svg { width: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.folded #items { display: none; }
+.folded #fold svg { rotate: 180deg; }

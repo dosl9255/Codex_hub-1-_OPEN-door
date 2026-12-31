@@ -1,6 +1,4 @@
 'use strict';
-const api = window.launcher;
-const $ = (id) => document.getElementById(id);
 const STATUS = {
   loading: ['불러오는 중', 'busy'], login: ['로그인 필요', 'warn'], sending: ['보내는 중', 'busy'],
   filled: ['입력됨 · 직접 전송하세요', 'warn'], copy: ['붙여넣고 전송하세요', 'warn'],
@@ -11,21 +9,9 @@ const STATUS = {
 const MODES = { batch: '일괄 전송', fill: '자동 입력, 전송은 직접', copy: '직접 붙여넣기' };
 
 let state;
-const ui = { screen: 'launcher', current: null, panels: [], tabbed: false, shown: null, editing: false, shortcut: null, pick: null };
+const ui = { screen: 'single', current: null, panels: [], tabbed: false, shown: null, shortcut: null };
 
 // ---------- 공통 ----------
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (k === 'color') node.style.setProperty('--c', v);
-    else if (k === 'data') Object.assign(node.dataset, v);
-    else if (k in node) node[k] = v;
-    else node.setAttribute(k, v);
-  }
-  node.append(...children.filter((c) => c !== null && c !== undefined));
-  return node;
-}
-const button = (text, onclick, className = 'quiet') => el('button', { type: 'button', textContent: text, onclick, className });
 const aiOf = (id) => state.ais.find((a) => a.id === id);
 
 let toastTimer;
@@ -91,47 +77,41 @@ function fillSlot(node, ai) {
 }
 
 // ---------- 화면 ----------
-function go(screen, current = null) {
-  Object.assign(ui, { screen, current });
-  document.body.dataset.screen = screen;
-  render();
-}
-async function openAi(id) {
-  const ai = aiOf(id);
-  if (ai.openIn === 'chrome') return report(await api.openInChrome(id));
-  go('single', id);
-  await api.openAi(id);
-  layout();
-}
+// 어떤 화면을 보여줄지는 main이 정한다(위젯에서도 열 수 있으므로).
+const openAi = async (id) => report(await api.openAi(id));
 
-function renderLauncher() {
-  $('ring').querySelectorAll('.ai').forEach((n) => n.remove());
-  for (const ai of state.ais) {
-    $('ring').append(el('button', { className: `ai pos-${ai.id}`, color: ai.color, onclick: () => openAi(ai.id) },
-      ai.name, ai.openIn === 'chrome' ? el('small', { textContent: 'Chrome으로 열림' }) : null));
-  }
-  $('shortcutList').replaceChildren(...state.shortcuts.map((s) =>
-    button(ui.editing ? `✎ ${s.name}` : s.name, async () => (ui.editing ? editShortcut(s) : report(await api.openShortcut(s.id))))));
-  $('editShortcuts').textContent = ui.editing ? '편집 끝내기' : '편집';
-  $('editShortcuts').setAttribute('aria-pressed', ui.editing);
+const PATHS = {
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', reload: 'M20 5v6h-6M4 19v-6h6M19 11a7.5 7.5 0 0 0-13-4M5 13a7.5 7.5 0 0 0 13 4',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', single: 'M4 5h16v14H4z',
+};
+function tool(name, label, onclick) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  path.setAttribute('d', PATHS[name]);
+  svg.append(path);
+  return el('button', { type: 'button', className: 'tool', title: label, 'aria-label': label, onclick }, svg);
 }
 
 function renderBar() {
-  const tabs = state.ais.map((ai) => el('button', { onclick: () => openAi(ai.id), 'aria-current': ui.current === ai.id ? 'page' : 'false' },
-    el('span', { className: 'dot', color: ai.color }), ai.name));
-  if (ui.panels.length) tabs.push(el('button', { textContent: '답변 비교', onclick: () => go('compare'), 'aria-current': ui.screen === 'compare' ? 'page' : 'false' }));
-  $('tabs').replaceChildren(...tabs);
+  $('tabs').replaceChildren(...state.ais.map((ai) => el('button', {
+    className: 'aiTab', color: ai.color, title: ai.name, 'aria-label': ai.name, onclick: () => openAi(ai.id),
+    'aria-current': ui.screen === 'single' && ui.current === ai.id ? 'page' : 'false',
+  }, aiIcon(ai))));
+  const tools = [];
   if (ui.screen === 'single') {
     const id = ui.current;
-    $('tools').replaceChildren(button('처음으로', () => api.home(id)), button('새로고침', () => api.reload(id)),
-      button('Chrome으로 열기', async () => report(await api.openInChrome(id))));
-  } else {
-    $('tools').replaceChildren(button(ui.tabbed ? '나란히 보기' : '하나씩 보기', () => {
+    tools.push(tool('home', '처음으로', () => api.home(id)), tool('reload', '새로고침', () => api.reload(id)),
+      tool('external', 'Chrome으로 열기', async () => report(await api.openInChrome(id))));
+    if (ui.panels.length) tools.push(tool('grid', '답변 비교', () => api.showCompare()));
+  } else if (ui.screen === 'compare') {
+    tools.push(tool(ui.tabbed ? 'grid' : 'single', ui.tabbed ? '나란히 보기' : '하나씩 보기', () => {
       ui.tabbed = !ui.tabbed;
       ui.shown = ui.panels.includes(ui.shown) ? ui.shown : ui.panels[0];
       render();
     }));
   }
+  $('tools').replaceChildren(...tools);
 }
 
 const BLOCKED = "구글이 앱 안 로그인을 막았습니다. 이메일로 로그인하거나, 설정에서 여는 곳을 'Chrome'으로 바꾸세요.";
@@ -154,7 +134,7 @@ function panelHeader(ai) {
     }));
   }
   if (ai.openIn === 'app') actions.push(button('크게', () => openAi(ai.id)));
-  return el('header', {}, el('strong', { textContent: ai.name }), badge, ...actions);
+  return el('header', {}, aiIcon(ai), el('strong', { textContent: ai.name }), badge, ...actions);
 }
 
 function panelDetail(ai) {
@@ -199,8 +179,8 @@ function renderCompare() {
 }
 
 function render() {
-  if (ui.screen === 'launcher') renderLauncher();
-  else renderBar();
+  document.body.dataset.screen = ui.screen;
+  renderBar();
   if (ui.screen === 'single') fillSlot($('singleView'), aiOf(ui.current));
   if (ui.screen === 'compare') renderCompare();
   layout();
@@ -212,42 +192,15 @@ function tick() {
 setInterval(tick, 1000);
 
 // ---------- 공용 질문 ----------
-function openCompose() {
-  const choices = state.ais.filter((a) => a.inBroadcast);
-  const picked = ui.pick || choices.map((a) => a.id);
-  $('targets').replaceChildren(el('legend', { textContent: '보낼 AI' }), ...choices.map((a) => el('label', {},
-    el('input', { type: 'checkbox', value: a.id, checked: picked.includes(a.id), onchange: composeHint }),
-    el('span', { className: 'dot', color: a.color }), a.name)));
-  open($('composeDialog'));
-  composeHint();
-  $('prompt').focus();
-}
-const pickedIds = () => [...$('targets').querySelectorAll(':checked')].map((i) => i.value);
-function composeHint() {
-  ui.pick = pickedIds();
-  const by = (mode) => ui.pick.map(aiOf).filter((a) => a.mode === mode).map((a) => a.name).join(', ');
-  const parts = [];
-  if (by('batch')) parts.push(`${by('batch')}: 한 번에 전송합니다.`);
-  if (by('fill')) parts.push(`${by('fill')}: 입력까지만 합니다. 전송은 직접 누르세요.`);
-  if (by('copy')) parts.push(`${by('copy')}: 질문을 복사해 둡니다. 직접 붙여넣고 전송하세요.`);
-  $('composeHint').textContent = parts.join(' ') || (state.ais.some((a) => a.inBroadcast) ? '보낼 AI를 하나 이상 선택하세요.' : '설정에서 공용 질문에 사용할 AI를 켜세요.');
-}
-
 async function send(prompt, ids) {
   let r = await api.broadcast(prompt, ids);
   if (r.needsConsent) {
     const names = ids.map(aiOf).filter((a) => a.mode === 'batch').map((a) => a.name).join(', ');
     const yes = await confirmBox('일괄 전송을 켤까요?',
-      `${names} 페이지에 앱이 질문을 입력하고 전송 버튼을 누릅니다. 서비스 약관에 따라 자동 전송이 제한될 수 있고, 계정 이용에 영향을 줄 수 있습니다. 원하지 않으면 설정에서 전송 방식을 바꾸세요.`, '동의하고 보내기');
+      consentText(names), '동의하고 보내기');
     if (!yes) return { ok: false, error: '' };
     await api.acceptAutoSend();
     r = await api.broadcast(prompt, ids);
-  }
-  if (r.ok) {
-    ui.panels = ids;
-    if (!ids.includes(ui.shown)) ui.shown = ids[0];
-    Object.assign(state, await api.state());
-    if (r.warning) toast(r.warning);
   }
   return r;
 }
@@ -258,33 +211,21 @@ async function once(fn) {
   sending = true;
   try { await fn(); } finally { sending = false; }
 }
-$('composeForm').onsubmit = (e) => {
-  e.preventDefault();
-  once(async () => {
-    const r = await send($('prompt').value, pickedIds());
-    if (!r.ok) return showError($('composeDialog'), r.error);
-    $('prompt').value = '';
-    $('composeDialog').close();
-    go('compare');
-  });
-};
 $('follow').onsubmit = (e) => {
   e.preventDefault();
   once(async () => {
     const r = await send($('followText').value, ui.panels.filter((id) => aiOf(id).inBroadcast));
     if (!r.ok) return report(r);
     $('followText').value = '';
-    render();
   });
 };
-for (const [box, form] of [['prompt', 'composeForm'], ['followText', 'follow']]) {
-  $(box).addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.ctrlKey && !e.isComposing) { e.preventDefault(); $(form).requestSubmit(); }
-  });
-}
+$('followText').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.ctrlKey && !e.isComposing) { e.preventDefault(); $('follow').requestSubmit(); }
+});
 
 // ---------- 설정 ----------
-function openSettings() {
+function fillSettings() {
+  showError($('settingsForm'), '');
   $('aiRows').replaceChildren(...state.ais.map((a) => {
     const options = (map, value) => Object.entries(map).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === value }));
     const url = el('input', { name: 'url', value: a.url });
@@ -299,7 +240,7 @@ function openSettings() {
     };
     url.oninput = openIn.onchange = lock;
     lock();
-    return el('div', { className: 'aiRow', data: { id: a.id } },
+    return el('div', { className: 'aiRow', color: a.color, data: { id: a.id } },
       el('div', { className: 'row' }, el('label', {}, `${position} 이름`, el('input', { name: 'name', value: a.name, maxLength: 30 })), el('label', { className: 'wide' }, '주소', url)),
       el('div', { className: 'row' }, el('label', {}, '여는 곳', openIn), el('label', {}, '전송 방식', mode),
         el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'inBroadcast', checked: a.inBroadcast }), '공용 질문에 사용'),
@@ -310,16 +251,14 @@ function openSettings() {
         })));
   }));
   $('chromePath').value = state.chromePath;
-  open($('settingsDialog'));
+}
+// 바로가기는 바로 저장되므로, 저장 전인 다른 입력을 지우지 않도록 따로 그린다.
+function fillShortcuts() {
+  $('shortcutList').replaceChildren(...state.shortcuts.map((s) => button(s.name, () => editShortcut(s))),
+    button('+ 추가', () => editShortcut(null)));
 }
 $('pickChrome').onclick = async () => { const p = await api.pickChrome(); if (p) $('chromePath').value = p; };
 
-function applySaved(r) {
-  state = { ...r.state, notice: '' };
-  ui.panels = ui.panels.filter((id) => aiOf(id).inBroadcast);
-  ui.pick = null;
-  render();
-}
 $('settingsForm').onsubmit = async (e) => {
   e.preventDefault();
   const ais = [...$('aiRows').children].map((row) => {
@@ -331,9 +270,9 @@ $('settingsForm').onsubmit = async (e) => {
     };
   });
   const r = await api.save({ ais, chromePath: $('chromePath').value.trim() });
-  if (!r.ok) return showError($('settingsDialog'), r.errors.join('\n'));
-  $('settingsDialog').close();
-  applySaved(r);
+  if (!r.ok) return showError($('settingsForm'), r.errors.join('\n'));
+  fillSettings();
+  toast('저장했습니다.');
 };
 
 // ---------- 바로가기 ----------
@@ -348,7 +287,6 @@ async function saveShortcuts(shortcuts) {
   const r = await api.save({ shortcuts });
   if (!r.ok) return showError($('shortcutDialog'), r.errors.join('\n'));
   $('shortcutDialog').close();
-  applySaved(r);
 }
 $('shortcutForm').onsubmit = (e) => {
   e.preventDefault();
@@ -361,13 +299,6 @@ $('deleteShortcut').onclick = async () => {
 };
 
 // ---------- 시작 ----------
-$('back').onclick = () => go('launcher');
-$('chrome').onclick = async () => report(await api.openChrome());
-$('openCompose').onclick = openCompose;
-$('openSettings').onclick = openSettings;
-$('addShortcut').onclick = () => editShortcut(null);
-$('editShortcuts').onclick = () => { ui.editing = !ui.editing; render(); };
-
 api.onStatus((id, status) => {
   if (!state) return;
   if (status) state.statuses[id] = status; else delete state.statuses[id];
@@ -384,8 +315,15 @@ api.onPage((id, page) => {
     if (page.blocked && !wasBlocked) toast(BLOCKED);
   }
 });
-api.state().then((s) => {
+function apply(s) {
+  const entering = s.nav.screen === 'settings' && ui.screen !== 'settings';
   state = s;
+  Object.assign(ui, { screen: s.nav.screen, current: s.nav.current, panels: s.nav.panels });
+  if (!ui.panels.includes(ui.shown)) ui.shown = ui.panels[0];
+  if (entering) fillSettings();
+  if (ui.screen === 'settings') fillShortcuts();
   render();
   if (s.notice) toast(s.notice);
-});
+}
+api.onState(apply);
+api.state().then(apply);
