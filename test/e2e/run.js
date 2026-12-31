@@ -22,7 +22,7 @@ async function until(what, fn, ms = 40000) {
 }
 
 // 서로 독립된 묶음. 인자로 골라 따로 실행할 수 있다: node test/e2e/run.js failure
-const PARTS = ['flow', 'failure', 'chatgpt', 'settings'];
+const PARTS = ['flow', 'failure', 'chatgpt', 'login', 'settings'];
 
 async function run(part) {
   fs.mkdirSync(out, { recursive: true });
@@ -245,6 +245,48 @@ async function run(part) {
         const text = await app.evaluate(({ clipboard }) => clipboard.readText());
         assert.match(text, /"site": "chatgpt"/);
         assert.doesNotMatch(text, /둘째 줄|모의 답변/);
+      });
+    }
+
+    if (part === 'login') {
+      for (const h of Object.values(HOSTS)) mock.scenarios[h] = 'login';
+      const guide = () => ui.locator('.step[aria-current=step]').getAttribute('data-step');
+      const press = (host) => inAi(host, "document.querySelector('a').click()");
+      const loginPage = (host) => until(`${host} 로그인 화면`, () => inAi(host, "!!document.querySelector('a[href=\"/do-login\"]')"));
+
+      await step('구글에 로그인하면 다음 AI로 차례로 넘어간다', async () => {
+        await widget.click('#settingsBtn');
+        await ui.click('#startLogin');
+        await until('구글 단계', async () => await guide() === 'google');
+        await loginPage('accounts.google.com');
+        await shot('8-로그인');
+        await press('accounts.google.com');
+        await until('ChatGPT 단계', async () => await guide() === 'top');
+        await loginPage('chatgpt.com');
+        await press('chatgpt.com');
+        await until('Claude 단계', async () => await guide() === 'right');
+      });
+
+      await step('건너뛸 수 있고, 끝나면 남은 곳을 알려준다', async () => {
+        await ui.click('#tools >> text=건너뛰기');
+        await until('Grok 단계', async () => await guide() === 'bottom');
+        await loginPage('grok.com');
+        await press('grok.com');
+        await until('마침', async () => (await ui.locator('#loginView').innerText()).includes('확인되지 않은 곳: Claude'));
+        await shot('9-로그인마침');
+      });
+
+      await step('Gemini는 구글 로그인으로 함께 로그인된다', async () => {
+        await openAi('left');
+        await until('Gemini 로그인됨', () => inAi('gemini.google.com', '!!window.__sent'));
+      });
+
+      await step('한 AI만 로그아웃하면 나머지는 유지되고, 모두 로그아웃하면 다 지워진다', async () => {
+        const names = () => app.evaluate(async ({ session }) => (await session.fromPartition('persist:ai').cookies.get({})).map((c) => c.name).sort());
+        await ui.evaluate(() => window.launcher.logout('top'));
+        assert.deepEqual(await names(), ['SID', 'sso']);
+        await ui.evaluate(() => window.launcher.logoutAll());
+        assert.deepEqual(await names(), []);
       });
     }
 

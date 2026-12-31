@@ -100,6 +100,25 @@ function togglePanel(id) {
   api.setPanels(next);
 }
 
+// 로그인 단계. 누르면 그 단계로 간다.
+function renderLogin() {
+  $('tabs').replaceChildren(...state.login.map((s, i) => el('button', {
+    className: 'step', data: { step: s.id }, onclick: () => api.goLogin(s.id), 'aria-current': ui.current === s.id ? 'step' : 'false',
+  }, el('b', { textContent: s.done ? '✓' : i + 1, className: s.done ? 'done' : '' }), s.name)));
+  const now = state.login.find((s) => s.id === ui.current);
+  $('tools').replaceChildren(...(now ? [button(now.done ? '다음' : '건너뛰기', () => api.skipLogin())] : []));
+  const left = state.login.filter((s) => !s.done).map((s) => s.name).join(', ');
+  $('loginGuide').textContent = !now ? '' : state.pages[now.id]?.blocked ? '구글이 앱 안 로그인을 막았습니다. 이 방법은 쓸 수 없으니 각 AI에서 이메일로 로그인하세요.'
+    : now.done ? `${now.name} 로그인이 확인됐습니다.`
+      : now.id === 'google' ? '구글에 한 번만 로그인하세요. 끝나면 다음 AI로 넘어갑니다.' : `‘Google로 계속하기’를 누르고 계정을 고르세요. 끝났는데 넘어가지 않으면 ‘건너뛰기’를 누르세요.`;
+  if (now) fillSlot($('loginView'), { ...now, openIn: 'app' });
+  else {
+    delete $('loginView').dataset.view;
+    $('loginView').replaceChildren(el('strong', { textContent: left ? '로그인 단계를 마쳤습니다.' : '모두 로그인했습니다.' }),
+      el('div', { textContent: left ? `로그인이 확인되지 않은 곳: ${left}. 위에서 눌러 다시 열 수 있습니다.` : '이제 위젯에서 바로 질문하세요.' }));
+  }
+}
+
 function renderBar() {
   const compare = ui.screen === 'compare';
   $('tabs').replaceChildren(...state.ais.filter((a) => a.enabled).map((ai) => el('button', {
@@ -192,7 +211,8 @@ function renderCompare() {
 
 function render() {
   document.body.dataset.screen = ui.screen;
-  renderBar();
+  if (ui.screen === 'login') renderLogin();
+  else renderBar();
   if (ui.screen === 'single') {
     if (ui.current) fillSlot($('singleView'), aiOf(ui.current));
     else { delete $('singleView').dataset.view; $('singleView').textContent = '위에서 AI를 고르세요.'; }
@@ -261,7 +281,7 @@ function fillSettings() {
       el('div', { className: 'row checks' }, el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'enabled', checked: a.enabled }), '위젯에 표시'),
         el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'inBroadcast', checked: a.inBroadcast }), '공용 질문에 사용'), el('span', { className: 'grow' }),
         button('로그아웃', async () => {
-          if (!await confirmBox(`${a.name}에서 로그아웃할까요?`, '이 앱에 저장된 로그인 정보를 지웁니다. 계정과 대화는 지워지지 않습니다.', '로그아웃')) return;
+          if (!await confirmBox(`${a.name}에서 로그아웃할까요?`, `이 앱에 저장된 ${/(^|\.)google\.com$/.test(new URL(a.url).hostname) ? '구글' : a.name} 로그인 정보를 지웁니다. 다른 AI의 로그인과 대화는 그대로 있습니다.`, '로그아웃')) return;
           await api.logout(a.id);
           toast(`${a.name} 로그인 정보를 지웠습니다.`);
         })));
@@ -273,6 +293,12 @@ function fillShortcuts() {
   $('shortcutList').replaceChildren(...state.shortcuts.map((s) => button(s.name, () => editShortcut(s))),
     button('+ 추가', () => editShortcut(null)));
 }
+$('startLogin').onclick = () => api.startLogin();
+$('logoutAll').onclick = async () => {
+  if (!await confirmBox('모든 AI에서 로그아웃할까요?', '이 앱에 저장된 구글과 AI 로그인 정보를 모두 지웁니다. 계정과 대화는 지워지지 않습니다.', '모두 로그아웃')) return;
+  await api.logoutAll();
+  toast('로그인 정보를 모두 지웠습니다.');
+};
 $('pickChrome').onclick = async () => { const p = await api.pickChrome(); if (p) $('chromePath').value = p; };
 
 $('settingsForm').onsubmit = async (e) => {
@@ -324,6 +350,7 @@ api.onPage((id, page) => {
   if (!state) return;
   const wasBlocked = state.pages[id]?.blocked;
   state.pages[id] = page;
+  if (ui.screen === 'login' && ui.current === id) render();
   if (ui.screen === 'compare') updatePanel(id);
   if (ui.screen === 'single' && ui.current === id) {
     fillSlot($('singleView'), aiOf(id));

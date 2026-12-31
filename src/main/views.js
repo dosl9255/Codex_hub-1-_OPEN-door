@@ -7,27 +7,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WORLD = 1001;
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
 const isWeb = (url) => /^https?:\/\//i.test(url);
-const partitionOf = (id) => `persist:ai-${id}`;
+// 구글 로그인 한 번을 여러 AI가 함께 쓰도록 로그인 공간을 하나로 둔다.
+const PARTITION = 'persist:ai';
+const OLD_PARTITIONS = ['top', 'right', 'bottom', 'left'];
 
-// AI 공식 페이지를 담는 화면. AI마다 로그인 저장 공간이 따로 있다.
+// AI 공식 페이지를 담는 화면
 class Views {
-  constructor(win, getAi, { onPage, onCrash }) {
+  constructor(win, getAi, { onPage, onCrash, onLogin }) {
     this.win = win;
     this.getAi = getAi;
     this.onPage = onPage;
     this.onCrash = onCrash;
     this.items = new Map();
-    this.sessions = new Map();
+    this.onLogin = onLogin;
+    this.session = this.#open();
   }
 
-  #session(id) {
-    if (!this.sessions.has(id)) {
-      const ses = session.fromPartition(partitionOf(id));
-      ses.setPermissionRequestHandler((_wc, permission, done) => done(ALLOWED_PERMISSIONS.has(permission)));
-      ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
-      this.sessions.set(id, ses);
-    }
-    return this.sessions.get(id);
+  #open() {
+    const ses = session.fromPartition(PARTITION);
+    ses.setPermissionRequestHandler((_wc, permission, done) => done(ALLOWED_PERMISSIONS.has(permission)));
+    ses.setPermissionCheckHandler((_wc, permission) => ALLOWED_PERMISSIONS.has(permission));
+    let timer;
+    ses.cookies.on('changed', () => { clearTimeout(timer); timer = setTimeout(this.onLogin, 300); });
+    return ses;
+  }
+
+  cookies() {
+    return this.session.cookies.get({});
   }
 
   pages() {
@@ -37,10 +43,9 @@ class Views {
   ensure(id) {
     const existing = this.items.get(id);
     if (existing) return existing;
-    this.#session(id);
     const view = new WebContentsView({
       webPreferences: {
-        partition: partitionOf(id), sandbox: true, contextIsolation: true,
+        partition: PARTITION, sandbox: true, contextIsolation: true,
         nodeIntegration: false, backgroundThrottling: false,
       },
     });
@@ -149,18 +154,27 @@ class Views {
     this.items.get(id)?.view.webContents.focus();
   }
 
-  async logout(id) {
-    const ses = this.#session(id);
-    await ses.clearStorageData();
-    await ses.clearCache();
-    if (this.items.has(id)) this.home(id);
+  // 한 AI의 로그인 정보만 지운다. 공간을 함께 쓰므로 해당 사이트의 쿠키만 골라 지운다.
+  async logout(ai, belongs) {
+    const { cookies } = this.session;
+    for (const c of await cookies.get({})) {
+      if (belongs(ai, c)) await cookies.remove(`http${c.secure ? 's' : ''}://${c.domain.replace(/^\./, '')}${c.path}`, c.name).catch(() => {});
+    }
+    await this.session.clearStorageData({ origin: new URL(ai.url).origin });
+    if (this.items.has(ai.id)) this.home(ai.id);
+  }
+
+  async logoutAll() {
+    await this.session.clearStorageData();
+    // 0.3.0까지 AI마다 따로 쓰던 로그인 공간도 비운다.
+    for (const id of OLD_PARTITIONS) await session.fromPartition(`persist:ai-${id}`).clearStorageData();
+    await this.session.clearCache();
+    for (const id of this.items.keys()) this.home(id);
   }
 
   async flush() {
-    await Promise.allSettled([...this.sessions.values()].map((ses) => {
-      ses.flushStorageData();
-      return ses.cookies.flushStore();
-    }));
+    this.session.flushStorageData();
+    await this.session.cookies.flushStore();
   }
 
   async whenReady(id, timeout = 40000) {

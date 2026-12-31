@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [flow, failure, chatgpt, settings]
+        part: [flow, failure, chatgpt, login, settings]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

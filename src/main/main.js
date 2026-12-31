@@ -6,18 +6,20 @@ const { Broadcaster } = require('./broadcast');
 const { Views } = require('./views');
 const { siteFor, isManualOnly, effectiveMode } = require('./sites');
 const chrome = require('./chrome');
+const { GOOGLE, belongs, isLoggedIn, loginSteps } = require('./login');
 
 if (process.env.AI_LAUNCHER_DATA) app.setPath('userData', path.resolve(process.env.AI_LAUNCHER_DATA));
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const APP_ICON = path.join(RENDERER, 'icons', 'app.png');
-const WORK_SIZE = { single: [480, 720], settings: [640, 720] };
+const WORK_SIZE = { single: [480, 720], settings: [640, 720], login: [520, 780] };
 const COMPOSE = { width: 372, height: 236 };
 
 // widget: 바탕화면 위젯, compose: 공용 질문 입력창, win: AI 화면·비교·설정 창
 let widget, compose, win, tray, store, views, broadcaster;
 let quitting = false;
 let widgetSize = { width: 170, height: 210 };
+let loggedIn = new Set();
 const nav = { screen: 'single', current: null, panels: [] };
 const aiById = (id) => store.value.ais.find((a) => a.id === id);
 const windows = () => [widget, compose, win].filter((w) => w && !w.isDestroyed());
@@ -40,6 +42,7 @@ function publicState() {
     nav: { ...nav },
     widget: { ...store.value.widget },
     view: { ...store.value.view },
+    login: loginSteps(ais).map(({ id, name, url, color }) => ({ id, name, url, color, done: loggedIn.has(id) })),
   };
 }
 
@@ -57,7 +60,7 @@ function saveConfig(patch) {
   }
   if (result.ok) {
     nav.panels = nav.panels.filter((id) => aiById(id).enabled);
-    if (nav.current && !aiById(nav.current).enabled) nav.current = null;
+    if (nav.current && !aiById(nav.current)?.enabled) nav.current = null;
     pushState();
   }
   return result;
@@ -74,6 +77,29 @@ const inside = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, 
 function clamp({ x, y, width, height }) {
   const area = screen.getDisplayMatching({ x, y, width, height }).workArea;
   return { x: Math.round(inside(x, area.x, area.x + area.width - width)), y: Math.round(inside(y, area.y, area.y + area.height - height)), width, height };
+}
+
+// ---------- 한 번에 로그인 ----------
+async function checkLogin() {
+  const cookies = await views.cookies();
+  const now = new Set(loginSteps(store.value.ais).filter((a) => isLoggedIn(a, cookies)).map((a) => a.id));
+  if (now.size === loggedIn.size && [...now].every((id) => loggedIn.has(id))) return;
+  const finished = nav.screen === 'login' && now.has(nav.current) && !loggedIn.has(nav.current) ? nav.current : null;
+  loggedIn = now;
+  pushState();
+  // 로그인이 끝난 화면을 잠깐 보여준 뒤 다음으로 넘어간다.
+  if (finished) setTimeout(() => { if (nav.screen === 'login' && nav.current === finished && loggedIn.has(finished)) goLogin(nextLogin(finished)); }, 1500);
+}
+// after 다음부터 아직 로그인하지 않은 곳. 없으면 null(마침).
+function nextLogin(after) {
+  const steps = loginSteps(store.value.ais);
+  const from = steps.findIndex((a) => a.id === after) + 1;
+  return steps.slice(from).find((a) => !loggedIn.has(a.id))?.id ?? null;
+}
+function goLogin(id) {
+  if (id) views.home(id); // 구글 로그인이 반영되도록 새로 연다
+  else views.destroy('google');
+  if (nav.screen === 'login') { nav.current = id; pushState(); } else showWork({ screen: 'login', current: id });
 }
 
 // 세로로 나란히 볼 때는 AI 수에 맞춰 너비를 정한다.
@@ -135,6 +161,7 @@ function menu() {
     { type: 'separator' },
     { label: '크기', submenu: [size('small', '작게'), size('medium', '보통'), size('large', '크게')] },
     { label: '항상 위에 표시', type: 'checkbox', checked: w.onTop, click: () => setWidget({ onTop: !w.onTop }) },
+    { label: '한 번에 로그인', click: () => handlers.startLogin() },
     { label: '설정', click: () => showWork({ screen: 'settings' }) },
     { label: '종료', click: () => app.quit() },
   ]);
@@ -198,9 +225,16 @@ const handlers = {
     showWork({ screen: 'single', current: id });
     return { ok: true };
   },
-  reload: (id) => { if (aiById(id)?.openIn === 'app') views.reload(id); },
+  reload: (id) => { if (id === GOOGLE.id || aiById(id)?.openIn === 'app') views.reload(id); },
   home: (id) => { if (aiById(id)?.openIn === 'app') views.home(id); },
-  logout: async (id) => { if (aiById(id)) { broadcaster.cancel(id); await views.logout(id); } },
+  logout: async (id) => { if (aiById(id)) { broadcaster.cancel(id); await views.logout(aiById(id), belongs); } },
+  logoutAll: async () => {
+    for (const a of store.value.ais) broadcaster.cancel(a.id);
+    await views.logoutAll();
+  },
+  startLogin: async () => { await checkLogin(); goLogin(nextLogin(null)); },
+  goLogin: (id) => { if (loginSteps(store.value.ais).some((a) => a.id === id)) goLogin(id); },
+  skipLogin: () => { if (nav.screen === 'login') goLogin(nextLogin(nav.current)); },
   // keep: 이어서 질문할 때는 보고 있는 창 구성을 바꾸지 않는다.
   broadcast: async (prompt, ids, keep) => {
     const targets = (Array.isArray(ids) ? ids : []).filter((id) => aiById(id)?.inBroadcast && aiById(id).enabled);
@@ -296,7 +330,8 @@ function createWindows() {
   hideOnClose(win);
   applyOnTop();
 
-  views = new Views(win, aiById, {
+  views = new Views(win, (id) => (id === GOOGLE.id ? GOOGLE : aiById(id)), {
+    onLogin: () => { checkLogin().catch(() => {}); },
     onPage: (id, page) => push('page', id, page),
     onCrash: (id, detail) => broadcaster.fail(id, detail),
   });
@@ -315,6 +350,7 @@ function createWindows() {
     enter: (id, text) => views.enter(id, text),
     countsAnswers: (id) => siteFor(aiById(id).url).answer.length > 0,
   }, (id, status) => push('status', id, status));
+  checkLogin().catch(() => {});
   lock(widget, 'widget.html');
   lock(compose, 'compose.html');
   lock(win, 'index.html');

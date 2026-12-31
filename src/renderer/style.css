@@ -54,3 +54,12 @@ dialog h2 { margin-top: 0; }
 dialog footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 #toast { position: fixed; top: 54px; left: 50%; translate: -50%; background: var(--ink); color: #fff; padding: 9px 16px; border-radius: 9px; opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 9; width: max-content; max-width: 90vw; }
 #toast.on { opacity: 1; }
+
+[data-screen=login] #login { display: flex; flex-direction: column; }
+#loginGuide { padding: 8px 14px; background: var(--ground); color: var(--ink); }
+#loginGuide:empty { display: none; }
+#tabs { min-width: 0; overflow-x: auto; }
+.step { display: flex; align-items: center; gap: 6px; padding: 5px 9px; white-space: nowrap; color: var(--soft); }
+.step b { width: 20px; height: 20px; border-radius: 50%; display: grid; place-content: center; font-size: 12px; background: var(--chip); }
+.step b.done { background: var(--good); color: #fff; }
+.step[aria-current=step] { background: var(--chip); color: var(--ink); font-weight: 600; }

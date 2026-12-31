@@ -1,7 +1,7 @@
 {
   "name": "ai-launcher",
   "productName": "AI Launcher",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "원형 AI 런처와 공용 질문",
   "author": "AI Launcher",
   "private": true,

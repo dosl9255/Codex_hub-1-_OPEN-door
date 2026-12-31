@@ -84,6 +84,14 @@ function client(layout, scenario, host) {
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
 }
 
+const YEAR = 'Max-Age=86400; Path=/; Secure';
+const LOGIN_COOKIE = {
+  'accounts.google.com': `SID=1; Domain=google.com; ${YEAR}`,
+  'chatgpt.com': `__Secure-next-auth.session-token=1; ${YEAR}`,
+  'claude.ai': `sessionKey=1; ${YEAR}`,
+  'grok.com': `sso=1; ${YEAR}`,
+};
+
 async function startMock() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher-cert-'));
   const key = path.join(dir, 'k.pem'), cert = path.join(dir, 'c.pem');
@@ -95,9 +103,11 @@ async function startMock() {
     const host = (req.headers.host || '').split(':')[0];
     const page = (body, headers = {}) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers }); res.end(`<!DOCTYPE html><meta charset="utf-8"><title>${host}</title><style>${STYLE}</style>${body}`); };
     const layout = host === 'chatgpt.com' && scenarios[host] ? NEW_CHATGPT : LAYOUTS[host];
-    if (req.url === '/do-login') { res.writeHead(302, { location: '/', 'set-cookie': 'auth=1; Max-Age=86400; Path=/; Secure' }); return res.end(); }
+    if (req.url === '/do-login') { res.writeHead(302, { location: '/', 'set-cookie': LOGIN_COOKIE[host] || 'auth=1; Max-Age=86400; Path=/; Secure' }); return res.end(); }
+    const cookie = req.headers.cookie || '';
+    if (host === 'accounts.google.com' && !/SID=/.test(cookie)) return page('<h1>Google 로그인 (모의)</h1><input type="email"><a href="/do-login">로그인</a>');
     if (!layout) return page(`<h1>${host}</h1><input type="email"><textarea></textarea>`);
-    if (scenarios[host] === 'login' && !/auth=1/.test(req.headers.cookie || '')) return page('<h1>로그인</h1><input type="email"><a href="/do-login">로그인</a>');
+    if (scenarios[host] === 'login' && !/auth=1|SID=|session-token=|sessionKey=|sso=/.test(cookie.replace(/SID=\S*/g, (m) => (host === 'gemini.google.com' ? m : '')))) return page('<h1>로그인</h1><input type="email"><a href="/do-login">로그인</a>');
     page(`<h3>${host} (모의)</h3><main></main><div id="row">${layout.box}${layout.send}</div><script>(${client})(${JSON.stringify(layout)},${JSON.stringify(scenarios[host] || '')},${JSON.stringify(host)})</script>`);
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
