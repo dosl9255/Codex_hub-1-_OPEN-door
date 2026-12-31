@@ -6,11 +6,12 @@ const SITES = [
   {
     key: 'chatgpt',
     hosts: ['chatgpt.com', 'chat.openai.com'],
-    composer: ['#prompt-textarea', 'form div[contenteditable="true"]', 'form textarea'],
-    send: ['button[data-testid="send-button"]', '#composer-submit-button'],
-    stop: ['button[data-testid="stop-button"]'],
-    user: ['[data-message-author-role="user"]'],
-    answer: ['[data-message-author-role="assistant"]'],
+    // 2026년 9월 무렵 개편으로 입력창 id와 전송 버튼 testid가 없어진 화면이 있다.
+    composer: ['#prompt-textarea', 'form div[contenteditable="true"]', 'div.ProseMirror[contenteditable="true"]', 'form textarea'],
+    send: ['button[data-testid="send-button"]', 'button[type="submit"][aria-label="Send"]', 'button[aria-label*="Send prompt"]', 'button[aria-label*="프롬프트 보내기"]', '#composer-submit-button'],
+    stop: ['button[data-testid="stop-button"]', 'button[aria-label*="Stop streaming"]', 'button[aria-label*="Stop generating"]', 'button[aria-label*="스트리밍 중지"]'],
+    user: ['[data-message-author-role="user"]', '[data-turn="user"]'],
+    answer: ['[data-message-author-role="assistant"]', '[data-turn="assistant"]'],
     login: ['button[data-testid="login-button"]', 'input[type="password"]', 'input[type="email"]'],
   },
   {

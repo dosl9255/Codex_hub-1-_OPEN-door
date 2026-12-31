@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { Broadcaster } = require('../../src/main/broadcast');
 
-const FAST = { poll: 5, composer: 60, button: 60, confirm: 40, noAnswer: 80, total: 400, stablePolls: 2 };
+const FAST = { poll: 5, composer: 60, button: 60, confirm: 40, noAnswer: 80, total: 400, stablePolls: 2, stablePage: 4 };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // 가짜 AI 페이지. sent 이후의 모습은 after(경과 ms)로 정한다.
@@ -22,6 +22,8 @@ function setup(pages) {
     probe: async (id) => pages[id].probe(),
     fill: async (id) => pages[id].fill,
     send: async (id) => { pages[id].sends++; pages[id].sentAt = Date.now(); return pages[id].sendResult; },
+    type: async (id) => { pages[id].typed = true; return { ok: !!pages[id].onType }; },
+    enter: async (id) => { if (!pages[id].onEnter) return { ok: false }; pages[id].sends++; pages[id].sentAt = Date.now(); return { ok: true }; },
     countsAnswers: (id) => pages[id].readable,
   }, (id, s) => (log[id] ||= []).push(s?.state ?? null), FAST);
   const until = async (id, state) => {
@@ -45,7 +47,7 @@ test('한 AI가 실패해도 나머지는 완료된다', async () => {
 });
 
 test('전송 근거가 없으면 확인 불가로 표시한다', async () => {
-  const { b, log, until } = setup({ a: page() });
+  const { b, log, until } = setup({ a: page({ base: { empty: false } }) });
   b.start('질문', ['a']);
   await until('a', 'unknown');
   assert.equal(log.a.includes('sent'), false);
@@ -67,6 +69,26 @@ test('자동 입력 실패와 전송 버튼 실패는 직접 전송으로 바뀐
   b.start('질문', ['a', 'b', 'c']);
   await Promise.all([until('a', 'copy'), until('b', 'filled'), until('c', 'copy')]);
   for (const id of ['a', 'b', 'c']) b.cancel(id);
+});
+
+test('버튼이 꺼져 있으면 다시 입력하고, 그래도 안 되면 Enter로 한 번만 보낸다', async () => {
+  const a = page({ base: { canSend: false }, after: good });
+  a.onType = true;
+  const probe = a.probe;
+  a.probe = () => ({ ...probe(), canSend: !!a.typed });
+  const e = page({ base: { canSend: false }, after: good });
+  e.onEnter = true;
+  const { b, until } = setup({ a, e });
+  b.start('질문', ['a', 'e']);
+  await Promise.all([until('a', 'done'), until('e', 'done')]);
+  assert.deepEqual([a.sends, e.sends], [1, 1]);
+});
+
+test('답변 요소를 못 찾아도 페이지 글자 수로 완료를 판단한다', async () => {
+  const { b, log, until } = setup({ a: page({ base: { empty: false, page: 100 }, after: (ms) => ({ empty: true, page: 110 + Math.min(ms, 80) * 5 }) }) });
+  b.start('질문', ['a']);
+  await until('a', 'done');
+  assert.deepEqual(log.a, ['loading', 'sending', 'sent', 'answering', 'done']);
 });
 
 test('로그인 페이지면 로그인 필요로 두고 질문을 유지해 다시 보낸다', async () => {

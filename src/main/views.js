@@ -3,6 +3,7 @@ const { WebContentsView, session, shell } = require('electron');
 const { script } = require('./page-agent');
 const { siteFor, isManualOnly, isSameSite, hostOf } = require('./sites');
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const WORLD = 1001;
 const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
 const isWeb = (url) => /^https?:\/\//i.test(url);
@@ -174,6 +175,24 @@ class Views {
     if (item.page.error) return { ok: false, error: item.page.error };
     if (item.page.loading) return { ok: false, error: '페이지가 너무 오래 걸립니다. 새로고침 후 다시 시도하세요.' };
     return { ok: true };
+  }
+
+  // 페이지가 스크립트 입력을 알아채지 못할 때, 키보드 입력과 같은 경로로 다시 넣는다.
+  async type(id, text) {
+    if (!(await this.run(id, 'select', text))?.ok) return { ok: false };
+    await this.items.get(id).view.webContents.insertText(text);
+    await sleep(200);
+    return this.run(id, 'same', text);
+  }
+
+  // 전송 버튼을 찾지 못할 때의 마지막 방법. 질문이 그대로 남아 있으면 전송되지 않은 것으로 본다.
+  async enter(id, text) {
+    if (!(await this.run(id, 'focus', text))?.ok) return { ok: false };
+    const wc = this.items.get(id).view.webContents;
+    wc.focus();
+    for (const type of ['keyDown', 'char', 'keyUp']) wc.sendInputEvent({ type, keyCode: type === 'char' ? '\r' : 'Enter' });
+    await sleep(1500);
+    return { ok: !(await this.run(id, 'same', text))?.ok };
   }
 
   // 허용된 AI 페이지에서만 스크립트를 실행한다. 확인할 수 없으면 null.

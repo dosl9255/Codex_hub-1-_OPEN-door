@@ -44,6 +44,16 @@ test('손상된 설정은 보관하고 기본값으로 시작한다', () => {
   assert.equal(fs.readdirSync(dir).some((f) => f.includes('broken')), true);
 });
 
+test('이전 버전 설정에 없는 항목은 기본값으로 채운다', () => {
+  const old = defaults();
+  for (const a of old.ais) delete a.enabled;
+  delete old.view;
+  const { config, errors } = validate(old);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(config, defaults());
+  assert.equal(validate({ ais: [{ ...old.ais[2], enabled: false }] }).config.ais[2].enabled, false);
+});
+
 test('바로가기는 겹치는 id를 거부하고 삭제할 수 있다', () => {
   assert.equal(validate({ shortcuts: [{ id: 'a', name: 'A', url: 'a.com' }, { id: 'a', name: 'B', url: 'b.com' }] }).errors.length, 1);
   assert.deepEqual(validate({ shortcuts: [] }).config.shortcuts, []);

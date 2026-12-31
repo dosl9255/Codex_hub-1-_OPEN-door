@@ -2,7 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const calls = ['state', 'save', 'acceptAutoSend', 'openChrome', 'openInChrome', 'pickChrome', 'openShortcut',
-  'openAi', 'reload', 'home', 'logout', 'broadcast', 'retry', 'mark', 'copyPrompt', 'showCompare', 'toggleCompose', 'closeCompose', 'menu', 'openSettings', 'toggleBar'];
+  'openAi', 'reload', 'home', 'logout', 'broadcast', 'retry', 'mark', 'copyPrompt', 'showCompare', 'toggleCompose', 'closeCompose', 'menu', 'openSettings', 'toggleBar', 'setPanels', 'setLayout', 'diagnose'];
 
 contextBridge.exposeInMainWorld('launcher', {
   ...Object.fromEntries(calls.map((name) => [name, (...args) => ipcRenderer.invoke(name, ...args)])),

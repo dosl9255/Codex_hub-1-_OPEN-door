@@ -1,10 +1,10 @@
 'use strict';
 let state, off = new Set(), busy = false;
-const picked = () => state.ais.filter((a) => a.inBroadcast && !off.has(a.id));
+const picked = () => state.ais.filter((a) => a.enabled && a.inBroadcast && !off.has(a.id));
 const error = (text) => { document.querySelector('.error').textContent = text; };
 
 function render() {
-  $('targets').replaceChildren(...state.ais.filter((a) => a.inBroadcast).map((a) => el('button', {
+  $('targets').replaceChildren(...state.ais.filter((a) => a.enabled && a.inBroadcast).map((a) => el('button', {
     type: 'button', color: a.color, title: a.name, 'aria-label': a.name, 'aria-pressed': !off.has(a.id), data: { ai: a.id },
     onclick: () => { if (!off.delete(a.id)) off.add(a.id); render(); },
   }, aiIcon(a))));

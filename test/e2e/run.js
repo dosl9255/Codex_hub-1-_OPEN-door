@@ -22,7 +22,7 @@ async function until(what, fn, ms = 40000) {
 }
 
 // 서로 독립된 묶음. 인자로 골라 따로 실행할 수 있다: node test/e2e/run.js failure
-const PARTS = ['flow', 'failure', 'settings'];
+const PARTS = ['flow', 'failure', 'chatgpt', 'settings'];
 
 async function run(part) {
   fs.mkdirSync(out, { recursive: true });
@@ -162,6 +162,25 @@ async function run(part) {
         await isBadge('right', '직접 확인: 답변 받음');
       });
 
+      await step('비교 창을 세로 줄과 바둑판으로 바꾸고, 보고 싶은 AI만 띄운다', async () => {
+        const row = async () => { const v = await views(); return { n: v.length, rows: new Set(v.map((x) => x.y)).size, tall: v.every((x) => x.height > x.width) }; };
+        assert.deepEqual(await row(), { n: 4, rows: 1, tall: true });
+        await ui.click('#tools [aria-label=바둑판]');
+        await until('바둑판', async () => (await row()).rows === 2);
+        await shot('4-바둑판');
+        await ui.click('#tools [aria-label="세로로 나란히"]');
+        await until('세로', async () => (await row()).rows === 1);
+        await ui.click('.aiTab[data-ai=bottom]');
+        await until('3개', async () => (await row()).n === 3);
+        await ui.click('.aiTab[data-ai=left]');
+        await until('2개', async () => (await row()).n === 2);
+        await shot('4-두개');
+        await ui.click('.aiTab[data-ai=bottom]');
+        await ui.click('.aiTab[data-ai=left]');
+        await until('4개', async () => (await row()).n === 4);
+        assert.match(await badge('left'), /응답 완료/);
+      });
+
       await step('이어서 질문해도 상태가 정확하다', async () => {
         await ui.fill('#followText', '이어지는 질문');
         await ui.press('#followText', 'Control+Enter');
@@ -204,6 +223,28 @@ async function run(part) {
         await ui.click('.panel[data-ai=left] >> text=다시 시도');
         await isBadge('left', '응답 완료');
         assert.match((await inAi('gemini.google.com', 'window.__sent'))[0], /로그인 뒤 질문/);
+      });
+    }
+
+    if (part === 'chatgpt') {
+      await ui.evaluate(() => window.launcher.acceptAutoSend());
+      for (const [scenario, name] of [['new-ui', '개편된 화면'], ['retype', '첫 입력을 못 알아채는 화면'], ['enter-only', '전송 버튼이 없는 화면']]) {
+        await step(`ChatGPT ${name}에서도 한 번만 전송되고 완료까지 표시된다`, async () => {
+          mock.scenarios['chatgpt.com'] = scenario;
+          await ui.evaluate(() => window.launcher.home('top'));
+          await until('새 화면', async () => await inAi('chatgpt.com', "!document.querySelector('#prompt-textarea') && window.__sent.length === 0"));
+          await ask(`질문 ${scenario}\n둘째 줄`, ['top']);
+          await isBadge('top', '응답 완료');
+          const sent = await inAi('chatgpt.com', 'window.__sent');
+          assert.equal(sent.length, 1);
+          assert.equal(sent[0].replace(/\s+/g, ' ').trim(), `질문 ${scenario} 둘째 줄`);
+        });
+      }
+      await step('진단 정보에는 질문 내용이 들어가지 않는다', async () => {
+        await ui.evaluate(() => window.launcher.diagnose('top'));
+        const text = await app.evaluate(({ clipboard }) => clipboard.readText());
+        assert.match(text, /"site": "chatgpt"/);
+        assert.doesNotMatch(text, /둘째 줄|모의 답변/);
       });
     }
 
@@ -250,6 +291,18 @@ async function run(part) {
         await widget.mouse.up();
         await until('이동', async () => { const b = await bounds(); return b.x === before.x - 200 && b.y === before.y + 100 && b.width === before.width; });
         assert.equal(await ui.locator('body').getAttribute('data-screen'), 'settings');
+      });
+
+      await step('AI를 끄면 위젯에 빈칸으로 남고, 다시 켤 수 있다', async () => {
+        await ui.uncheck('.aiRow[data-id=bottom] [name=enabled]');
+        await ui.click('#settingsForm footer .primary');
+        await until('빈칸', async () => (await names()).join() === 'ChatGPT,Claude,Gemini' && await widget.locator('.empty').count() === 1);
+        assert.equal(await compose.locator('#targets button').count(), 3);
+        assert.equal(await ui.locator('.aiTab').count(), 3);
+        await shot('7-세개만');
+        await ui.check('.aiRow[data-id=bottom] [name=enabled]');
+        await ui.click('#settingsForm footer .primary');
+        await until('다시 켜짐', async () => (await names()).length === 4);
       });
 
       await step('앱 안에서 로그인한다', async () => {

@@ -9,7 +9,7 @@ const STATUS = {
 const MODES = { batch: '일괄 전송', fill: '자동 입력, 전송은 직접', copy: '직접 붙여넣기' };
 
 let state;
-const ui = { screen: 'single', current: null, panels: [], tabbed: false, shown: null, shortcut: null };
+const ui = { screen: 'single', current: null, panels: [], shortcut: null };
 
 // ---------- 공통 ----------
 const aiOf = (id) => state.ais.find((a) => a.id === id);
@@ -82,7 +82,7 @@ const openAi = async (id) => report(await api.openAi(id));
 
 const PATHS = {
   home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', reload: 'M20 5v6h-6M4 19v-6h6M19 11a7.5 7.5 0 0 0-13-4M5 13a7.5 7.5 0 0 0 13 4',
-  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', single: 'M4 5h16v14H4z',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', columns: 'M3 4h4v16H3zM10 4h4v16h-4zM17 4h4v16h-4z',
 };
 function tool(name, label, onclick) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -93,24 +93,34 @@ function tool(name, label, onclick) {
   return el('button', { type: 'button', className: 'tool', title: label, 'aria-label': label, onclick }, svg);
 }
 
+// 비교 화면에서는 아이콘을 눌러 보고 싶은 AI만 켜고 끈다.
+function togglePanel(id) {
+  const next = ui.panels.includes(id) ? ui.panels.filter((x) => x !== id) : [...ui.panels, id];
+  if (!next.length) return toast('AI를 하나 이상 켜 두세요.');
+  api.setPanels(next);
+}
+
 function renderBar() {
-  $('tabs').replaceChildren(...state.ais.map((ai) => el('button', {
-    className: 'aiTab', color: ai.color, title: ai.name, 'aria-label': ai.name, onclick: () => openAi(ai.id),
-    'aria-current': ui.screen === 'single' && ui.current === ai.id ? 'page' : 'false',
+  const compare = ui.screen === 'compare';
+  $('tabs').replaceChildren(...state.ais.filter((a) => a.enabled).map((ai) => el('button', {
+    className: 'aiTab', color: ai.color, 'aria-label': ai.name, data: { ai: ai.id },
+    title: compare ? `${ai.name} ${ui.panels.includes(ai.id) ? '숨기기' : '보이기'}` : ai.name,
+    onclick: () => (compare ? togglePanel(ai.id) : openAi(ai.id)),
+    ...(compare ? { 'aria-pressed': ui.panels.includes(ai.id) } : { 'aria-current': ui.screen === 'single' && ui.current === ai.id ? 'page' : 'false' }),
   }, aiIcon(ai))));
   const tools = [];
-  if (ui.screen === 'single') {
+  if (ui.screen === 'single' && ui.current) {
     const id = ui.current;
     tools.push(tool('home', '처음으로', () => api.home(id)), tool('reload', '새로고침', () => api.reload(id)),
       tool('external', 'Chrome으로 열기', async () => report(await api.openInChrome(id))));
-    if (ui.panels.length) tools.push(tool('grid', '답변 비교', () => api.showCompare()));
-  } else if (ui.screen === 'compare') {
-    tools.push(tool(ui.tabbed ? 'grid' : 'single', ui.tabbed ? '나란히 보기' : '하나씩 보기', () => {
-      ui.tabbed = !ui.tabbed;
-      ui.shown = ui.panels.includes(ui.shown) ? ui.shown : ui.panels[0];
-      render();
-    }));
   }
+  if (compare) {
+    for (const [name, label] of [['columns', '세로로 나란히'], ['grid', '바둑판']]) {
+      const b = tool(name, label, () => api.setLayout(name));
+      b.setAttribute('aria-pressed', state.view.layout === name);
+      tools.push(b);
+    }
+  } else if (state.ais.some((a) => a.enabled)) tools.push(tool('columns', '답변 비교', () => api.showCompare()));
   $('tools').replaceChildren(...tools);
 }
 
@@ -133,6 +143,11 @@ function panelHeader(ai) {
       report(await api.retry(ai.id));
     }));
   }
+  const failed = ['filled', 'unknown', 'failed'].includes(s?.state) || (s?.state === 'copy' && ai.mode !== 'copy');
+  if (failed && ai.mode === 'batch') actions.push(button('진단 복사', async (e) => {
+    const b = e.currentTarget;
+    if (report(await api.diagnose(ai.id)).ok) b.textContent = '복사됨';
+  }));
   if (ai.openIn === 'app') actions.push(button('크게', () => openAi(ai.id)));
   return el('header', {}, aiIcon(ai), el('strong', { textContent: ai.name }), badge, ...actions);
 }
@@ -161,28 +176,27 @@ function updatePanel(id) {
   layout();
 }
 
+const followIds = () => ui.panels.filter((id) => aiOf(id).inBroadcast);
+
 function renderCompare() {
   const box = $('panels');
   box.dataset.count = ui.panels.length;
-  box.classList.toggle('tabbed', ui.tabbed);
+  box.dataset.layout = state.view.layout;
   box.replaceChildren(...ui.panels.map((id) => el('section', {
-    className: `panel${ui.shown === id ? ' shown' : ''}`, color: aiOf(id).color, data: { ai: id }, 'aria-label': aiOf(id).name,
+    className: 'panel', color: aiOf(id).color, data: { ai: id }, 'aria-label': aiOf(id).name,
   }, el('header'), el('div', { className: 'detail' }), el('div', { className: 'slot' }))));
-  if (ui.tabbed) {
-    $('tools').prepend(...ui.panels.map((id) => {
-      const b = button(aiOf(id).name, () => { ui.shown = id; render(); });
-      b.disabled = ui.shown === id;
-      return b;
-    }));
-  }
+  const names = followIds().map((id) => aiOf(id).name).join(', ');
+  $('followText').placeholder = names ? `${names}에 이어서 질문하기` : '설정에서 공용 질문에 사용할 AI를 켜세요';
   ui.panels.forEach(updatePanel);
 }
 
 function render() {
-  if (ui.screen === 'single' && !ui.current) return; // 아직 연 AI가 없다
   document.body.dataset.screen = ui.screen;
   renderBar();
-  if (ui.screen === 'single') fillSlot($('singleView'), aiOf(ui.current));
+  if (ui.screen === 'single') {
+    if (ui.current) fillSlot($('singleView'), aiOf(ui.current));
+    else { delete $('singleView').dataset.view; $('singleView').textContent = '위에서 AI를 고르세요.'; }
+  }
   if (ui.screen === 'compare') renderCompare();
   layout();
 }
@@ -194,14 +208,14 @@ setInterval(tick, 1000);
 
 // ---------- 공용 질문 ----------
 async function send(prompt, ids) {
-  let r = await api.broadcast(prompt, ids);
+  let r = await api.broadcast(prompt, ids, true);
   if (r.needsConsent) {
     const names = ids.map(aiOf).filter((a) => a.mode === 'batch').map((a) => a.name).join(', ');
     const yes = await confirmBox('일괄 전송을 켤까요?',
       consentText(names), '동의하고 보내기');
     if (!yes) return { ok: false, error: '' };
     await api.acceptAutoSend();
-    r = await api.broadcast(prompt, ids);
+    r = await api.broadcast(prompt, ids, true);
   }
   return r;
 }
@@ -215,7 +229,7 @@ async function once(fn) {
 $('follow').onsubmit = (e) => {
   e.preventDefault();
   once(async () => {
-    const r = await send($('followText').value, ui.panels.filter((id) => aiOf(id).inBroadcast));
+    const r = await send($('followText').value, followIds());
     if (!r.ok) return report(r);
     $('followText').value = '';
   });
@@ -243,8 +257,9 @@ function fillSettings() {
     lock();
     return el('div', { className: 'aiRow', color: a.color, data: { id: a.id } },
       el('div', { className: 'row' }, el('label', {}, `${position} 이름`, el('input', { name: 'name', value: a.name, maxLength: 30 })), el('label', { className: 'wide' }, '주소', url)),
-      el('div', { className: 'row' }, el('label', {}, '여는 곳', openIn), el('label', {}, '전송 방식', mode),
-        el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'inBroadcast', checked: a.inBroadcast }), '공용 질문에 사용'),
+      el('div', { className: 'row' }, el('label', {}, '여는 곳', openIn), el('label', {}, '전송 방식', mode)),
+      el('div', { className: 'row checks' }, el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'enabled', checked: a.enabled }), '위젯에 표시'),
+        el('label', { className: 'check' }, el('input', { type: 'checkbox', name: 'inBroadcast', checked: a.inBroadcast }), '공용 질문에 사용'), el('span', { className: 'grow' }),
         button('로그아웃', async () => {
           if (!await confirmBox(`${a.name}에서 로그아웃할까요?`, '이 앱에 저장된 로그인 정보를 지웁니다. 계정과 대화는 지워지지 않습니다.', '로그아웃')) return;
           await api.logout(a.id);
@@ -267,7 +282,7 @@ $('settingsForm').onsubmit = async (e) => {
     const old = aiOf(row.dataset.id);
     return {
       id: old.id, color: old.color, name: f('name').value, url: f('url').value, openIn: f('openIn').value,
-      sendMode: f('sendMode').disabled ? old.sendMode : f('sendMode').value, inBroadcast: f('inBroadcast').checked,
+      sendMode: f('sendMode').disabled ? old.sendMode : f('sendMode').value, inBroadcast: f('inBroadcast').checked, enabled: f('enabled').checked,
     };
   });
   const r = await api.save({ ais, chromePath: $('chromePath').value.trim() });
@@ -320,7 +335,6 @@ function apply(s) {
   const entering = s.nav.screen === 'settings' && ui.screen !== 'settings';
   state = s;
   Object.assign(ui, { screen: s.nav.screen, current: s.nav.current, panels: s.nav.panels });
-  if (!ui.panels.includes(ui.shown)) ui.shown = ui.panels[0];
   if (entering) fillSettings();
   if (ui.screen === 'settings') fillShortcuts();
   render();

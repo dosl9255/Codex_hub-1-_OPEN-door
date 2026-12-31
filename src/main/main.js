@@ -11,7 +11,7 @@ if (process.env.AI_LAUNCHER_DATA) app.setPath('userData', path.resolve(process.e
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const APP_ICON = path.join(RENDERER, 'icons', 'app.png');
-const WORK_SIZE = { single: [480, 720], compare: [1080, 740, 800], settings: [640, 700] };
+const WORK_SIZE = { single: [480, 720], settings: [640, 720] };
 const COMPOSE = { width: 372, height: 236 };
 
 // widget: 바탕화면 위젯, compose: 공용 질문 입력창, win: AI 화면·비교·설정 창
@@ -39,6 +39,7 @@ function publicState() {
     notice: store.takeNotice(),
     nav: { ...nav },
     widget: { ...store.value.widget },
+    view: { ...store.value.view },
   };
 }
 
@@ -48,15 +49,15 @@ function saveConfig(patch) {
   if (result.ok) {
     for (const ai of store.value.ais) {
       const old = before.ais.find((a) => a.id === ai.id);
-      if (old.url !== ai.url || old.openIn !== ai.openIn) {
+      if (old.url !== ai.url || old.openIn !== ai.openIn || (old.enabled && !ai.enabled)) {
         broadcaster.cancel(ai.id);
         views.destroy(ai.id);
       } else if (!ai.inBroadcast) broadcaster.cancel(ai.id);
     }
   }
   if (result.ok) {
-    nav.panels = nav.panels.filter((id) => aiById(id).inBroadcast);
-    if (nav.screen === 'compare' && !nav.panels.length) Object.assign(nav, { screen: 'single', current: nav.current || 'top' });
+    nav.panels = nav.panels.filter((id) => aiById(id).enabled);
+    if (nav.current && !aiById(nav.current).enabled) nav.current = null;
     pushState();
   }
   return result;
@@ -75,6 +76,13 @@ function clamp({ x, y, width, height }) {
   return { x: Math.round(inside(x, area.x, area.x + area.width - width)), y: Math.round(inside(y, area.y, area.y + area.height - height)), width, height };
 }
 
+// 세로로 나란히 볼 때는 AI 수에 맞춰 너비를 정한다.
+function workSize() {
+  const n = nav.panels.length;
+  if (nav.screen !== 'compare') return WORK_SIZE[nav.screen];
+  return store.value.view.layout === 'columns' || n < 3 ? [n * 420, 900, n * 300] : [1080, 820, 800];
+}
+
 // 위젯의 왼쪽과 오른쪽 중 넓은 곳. 자리가 모자라면 줄이되, 너무 작아지면 겹치는 것을 허용한다.
 function besideWidget([w, h, min = w]) {
   const near = widget.getBounds();
@@ -87,10 +95,11 @@ function besideWidget([w, h, min = w]) {
 }
 
 function showWork(patch) {
-  const kind = nav.screen;
+  const shape = () => `${nav.screen}${nav.screen === 'compare' ? nav.panels.length + store.value.view.layout : ''}`;
+  const before = shape();
   Object.assign(nav, patch);
-  const changed = kind !== nav.screen;
-  if (!win.isVisible() || (changed && !win.isMaximized())) win.setBounds(besideWidget(WORK_SIZE[nav.screen]));
+  const changed = before !== shape();
+  if (!win.isVisible() || (changed && !win.isMaximized())) win.setBounds(besideWidget(workSize()));
   pushState();
   if (win.isMinimized()) win.restore();
   win.show();
@@ -118,10 +127,10 @@ function menu() {
   const { widget: w, ais, shortcuts } = store.value;
   const size = (id, label) => ({ label, type: 'radio', checked: w.size === id, click: () => setWidget({ size: id }) });
   return Menu.buildFromTemplate([
-    ...ais.map((a) => ({ label: a.name, click: () => handlers.openAi(a.id).then(tell) })),
+    ...ais.filter((a) => a.enabled).map((a) => ({ label: a.name, click: () => handlers.openAi(a.id).then(tell) })),
     { type: 'separator' },
     { label: '공용 질문', click: () => toggleCompose(true) },
-    { label: '답변 비교', enabled: nav.panels.length > 0, click: () => handlers.showCompare() },
+    { label: '답변 비교', enabled: ais.some((a) => a.enabled), click: () => handlers.showCompare() },
     { label: '바로가기', enabled: shortcuts.length > 0, submenu: shortcuts.map((s) => ({ label: s.name, click: () => handlers.openShortcut(s.id).then(tell) })) },
     { type: 'separator' },
     { label: '크기', submenu: [size('small', '작게'), size('medium', '보통'), size('large', '크게')] },
@@ -138,7 +147,29 @@ const handlers = {
     const { ais, shortcuts, chromePath } = patch || {};
     return saveConfig({ ais, shortcuts, chromePath });
   },
-  showCompare: () => { if (nav.panels.length) showWork({ screen: 'compare' }); },
+  showCompare: () => {
+    const all = store.value.ais.filter((a) => a.enabled).map((a) => a.id);
+    if (all.length) handlers.setPanels(nav.panels.length ? nav.panels : all);
+  },
+  // 비교 창에 띄울 AI를 고른다. 뺀 AI도 뒤에서 답변을 계속한다.
+  setPanels: (ids) => {
+    const panels = store.value.ais.filter((a) => a.enabled && Array.isArray(ids) && ids.includes(a.id));
+    if (!panels.length) return;
+    for (const a of panels) if (a.openIn === 'app') views.ensure(a.id);
+    showWork({ screen: 'compare', panels: panels.map((a) => a.id) });
+  },
+  setLayout: (layout) => {
+    if (!store.save({ view: { layout } }).ok) return;
+    if (!win.isMaximized()) win.setBounds(besideWidget(workSize()));
+    pushState();
+  },
+  diagnose: async (id) => {
+    const ai = aiById(id);
+    if (!ai || isManualOnly(ai.url)) return { ok: false, error: '이 AI는 진단할 수 없습니다.' };
+    const report = { app: app.getVersion(), site: siteFor(ai.url).key, status: broadcaster.statuses()[id], page: await views.run(id, 'inspect') };
+    await clipboard.writeText(JSON.stringify(report, null, 1));
+    return { ok: true };
+  },
   openSettings: () => showWork({ screen: 'settings' }),
   toggleBar: () => { setWidget({ barOpen: !store.value.widget.barOpen }); },
   toggleCompose: () => toggleCompose(),
@@ -161,7 +192,7 @@ const handlers = {
   },
   openAi: async (id) => {
     const ai = aiById(id);
-    if (!ai) return { ok: false };
+    if (!ai?.enabled) return { ok: false };
     if (ai.openIn === 'chrome') return openChrome(ai.url);
     views.ensure(id);
     showWork({ screen: 'single', current: id });
@@ -170,13 +201,14 @@ const handlers = {
   reload: (id) => { if (aiById(id)?.openIn === 'app') views.reload(id); },
   home: (id) => { if (aiById(id)?.openIn === 'app') views.home(id); },
   logout: async (id) => { if (aiById(id)) { broadcaster.cancel(id); await views.logout(id); } },
-  broadcast: async (prompt, ids) => {
-    const targets = (Array.isArray(ids) ? ids : []).filter((id) => aiById(id)?.inBroadcast);
+  // keep: 이어서 질문할 때는 보고 있는 창 구성을 바꾸지 않는다.
+  broadcast: async (prompt, ids, keep) => {
+    const targets = (Array.isArray(ids) ? ids : []).filter((id) => aiById(id)?.inBroadcast && aiById(id).enabled);
     if (!store.value.autoSendAccepted && targets.some((id) => effectiveMode(aiById(id)) === 'batch')) {
       return { ok: false, needsConsent: true };
     }
     const result = broadcaster.start(prompt, targets);
-    if (result.ok) showWork({ screen: 'compare', panels: targets });
+    if (result.ok) showWork(keep ? {} : { screen: 'compare', panels: store.value.ais.map((a) => a.id).filter((id) => targets.includes(id)) });
     if (result.ok && targets.some((id) => effectiveMode(aiById(id)) === 'copy')) {
       const copied = await copyPrompt();
       if (!copied.ok) return { ...result, warning: copied.error };
@@ -279,6 +311,8 @@ function createWindows() {
     probe: (id) => views.run(id, 'probe'),
     fill: (id, text, ownDraft) => views.run(id, 'fill', text, ownDraft),
     send: (id, text) => views.run(id, 'send', text),
+    type: (id, text) => views.type(id, text),
+    enter: (id, text) => views.enter(id, text),
     countsAnswers: (id) => siteFor(aiById(id).url).answer.length > 0,
   }, (id, status) => push('status', id, status));
   lock(widget, 'widget.html');

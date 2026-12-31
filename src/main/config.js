@@ -4,10 +4,11 @@ const path = require('node:path');
 
 const SEND_MODES = ['batch', 'fill', 'copy'];
 const OPEN_IN = ['app', 'chrome'];
+const LAYOUTS = ['columns', 'grid'];
 const WIDGET_SIZES = ['small', 'medium', 'large'];
 const SLOTS = ['top', 'right', 'bottom', 'left'];
 
-const ai = (id, name, url, color, sendMode) => ({ id, name, url, color, openIn: 'app', sendMode, inBroadcast: true });
+const ai = (id, name, url, color, sendMode) => ({ id, name, url, color, openIn: 'app', sendMode, inBroadcast: true, enabled: true });
 
 const DEFAULTS = Object.freeze({
   version: 1,
@@ -23,6 +24,7 @@ const DEFAULTS = Object.freeze({
   ],
   chromePath: '',
   autoSendAccepted: false,
+  view: { layout: 'columns' },
   widget: { size: 'medium', onTop: true, barOpen: true, position: null },
 });
 
@@ -69,6 +71,7 @@ function validate(input, base = defaults()) {
         color: /^#[0-9a-f]{6}$/i.test(next.color) ? next.color : old.color,
         openIn: OPEN_IN.includes(next.openIn) ? next.openIn : old.openIn,
         sendMode: SEND_MODES.includes(next.sendMode) ? next.sendMode : old.sendMode,
+        enabled: typeof next.enabled === 'boolean' ? next.enabled : old.enabled,
         inBroadcast: typeof next.inBroadcast === 'boolean' ? next.inBroadcast : old.inBroadcast,
       };
     });
@@ -88,6 +91,7 @@ function validate(input, base = defaults()) {
   }
   if (typeof src.chromePath === 'string') config.chromePath = src.chromePath;
   if (typeof src.autoSendAccepted === 'boolean') config.autoSendAccepted = src.autoSendAccepted;
+  if (LAYOUTS.includes(src.view?.layout)) config.view.layout = src.view.layout;
   if (src.widget && typeof src.widget === 'object') {
     const { size, onTop, barOpen, position } = src.widget;
     if (WIDGET_SIZES.includes(size)) config.widget.size = size;

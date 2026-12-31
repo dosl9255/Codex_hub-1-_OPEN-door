@@ -31,6 +31,13 @@ const LAYOUTS = {
   },
 };
 
+// 2026년 9월 개편 뒤로 알려진 ChatGPT 화면: 입력창 id와 전송 버튼 testid가 없고, 대화 요소에도 표시가 없다.
+const NEW_CHATGPT = {
+  box: '<form onsubmit="return false" style="display:contents"><div class="ProseMirror" role="textbox" contenteditable="true" style="flex:1;border:1px solid #bbb;padding:8px;min-height:24px"></div>',
+  send: '<button type="submit" aria-label="Send" disabled>↑</button><button type="submit" aria-label="Start Voice">♪</button></form>',
+  user: ['div', {}], answer: ['div', {}],
+};
+
 function client(layout, scenario, host) {
   const main = document.querySelector('main');
   const box = document.querySelector('[contenteditable]');
@@ -44,7 +51,12 @@ function client(layout, scenario, host) {
     main.append(n);
     return n;
   };
-  box.addEventListener('input', () => { window.__edits++; button.disabled = scenario === 'no-button' || !box.innerText.trim(); });
+  if (scenario === 'enter-only') button.style.display = 'none';
+  box.addEventListener('input', () => {
+    window.__edits++;
+    // retype: 첫 번째 입력을 알아채지 못하는 화면
+    button.disabled = scenario === 'no-button' || (scenario === 'retype' && window.__edits < 2) || !box.innerText.trim();
+  });
   const submit = () => {
     if (button.disabled) return;
     const text = box.innerText;
@@ -82,7 +94,7 @@ async function startMock() {
   const server = https.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, (req, res) => {
     const host = (req.headers.host || '').split(':')[0];
     const page = (body, headers = {}) => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', ...headers }); res.end(`<!DOCTYPE html><meta charset="utf-8"><title>${host}</title><style>${STYLE}</style>${body}`); };
-    const layout = LAYOUTS[host];
+    const layout = host === 'chatgpt.com' && scenarios[host] ? NEW_CHATGPT : LAYOUTS[host];
     if (req.url === '/do-login') { res.writeHead(302, { location: '/', 'set-cookie': 'auth=1; Max-Age=86400; Path=/; Secure' }); return res.end(); }
     if (!layout) return page(`<h1>${host}</h1><input type="email"><textarea></textarea>`);
     if (scenarios[host] === 'login' && !/auth=1/.test(req.headers.cookie || '')) return page('<h1>로그인</h1><input type="email"><a href="/do-login">로그인</a>');

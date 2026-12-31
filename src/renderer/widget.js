@@ -20,6 +20,7 @@ function segment(mid, R = 100, r = 42, gap = 1.8) {
 function render() {
   document.documentElement.style.fontSize = `${SCALE[state.widget.size]}px`;
   $('segments').replaceChildren(...state.ais.map((ai) => {
+    if (!ai.enabled) return svgEl('path', { class: 'empty', d: segment(ANGLE[ai.id]) });
     const [x, y] = at(71, ANGLE[ai.id]);
     const [dx, dy] = at(88, ANGLE[ai.id] + 27);
     const logo = iconPath(ai);
@@ -61,17 +62,18 @@ function renderBar() {
   document.body.classList.toggle('folded', !open);
   $('fold').title = open ? '접기' : '펼치기';
   $('fold').setAttribute('aria-label', $('fold').title);
-  const key = JSON.stringify([state.shortcuts, state.nav.panels.length > 0]);
+  const key = JSON.stringify([state.shortcuts, state.ais.some((a) => a.enabled)]);
   if (key === shortcutKey) return;
   shortcutKey = key;
   const sites = state.shortcuts.slice(0, MAX_SHORTCUTS).map((s) => item(s.name, siteIcon(s), () => api.openShortcut(s.id)));
   $('items').replaceChildren(...sites, ...(sites.length ? [el('i')] : []),
-    item('답변 비교', line('compare'), () => api.showCompare(), { id: 'compareBtn', disabled: !state.nav.panels.length }),
+    item('답변 비교', line('compare'), () => api.showCompare(), { id: 'compareBtn', disabled: !state.ais.some((a) => a.enabled) }),
     item('설정', line('settings'), () => api.openSettings(), { id: 'settingsBtn' }));
 }
 function tone(id) {
   const t = TONE[state.statuses[id]?.state];
   const g = document.querySelector(`.seg[data-ai=${id}]`);
+  if (!g) return; // 꺼 둔 AI
   if (t) g.dataset.tone = t; else delete g.dataset.tone;
 }
 
@@ -101,7 +103,7 @@ addEventListener('click', (e) => { if (dragged && e.detail) { e.stopPropagation(
 // 투명한 부분은 뒤에 있는 창이 눌리게 한다.
 let through = false;
 addEventListener('mousemove', (e) => {
-  const empty = !dragged && !e.target.closest('.seg, button, #bar');
+  const empty = !dragged && !e.target.closest('.seg, .empty, button, #bar');
   if (empty !== through) api.passThrough(through = empty);
 });
 addEventListener('contextmenu', (e) => { e.preventDefault(); api.menu(); });
