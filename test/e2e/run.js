@@ -163,13 +163,13 @@ async function run(part) {
       });
 
       await step('비교 창을 세로 줄과 바둑판으로 바꾸고, 보고 싶은 AI만 띄운다', async () => {
-        const row = async () => { const v = await views(); return { n: v.length, rows: new Set(v.map((x) => x.y)).size, tall: v.every((x) => x.height > x.width) }; };
-        assert.deepEqual(await row(), { n: 4, rows: 1, tall: true });
+        const row = async () => { const v = await views(); return { n: v.length, cols: new Set(v.map((x) => x.x)).size, tall: v.every((x) => x.height > x.width) }; };
+        assert.deepEqual(await row(), { n: 4, cols: 4, tall: true });
         await ui.click('#tools [aria-label=바둑판]');
-        await until('바둑판', async () => (await row()).rows === 2);
+        await until('바둑판', async () => (await row()).cols === 2);
         await shot('4-바둑판');
         await ui.click('#tools [aria-label="세로로 나란히"]');
-        await until('세로', async () => (await row()).rows === 1);
+        await until('세로', async () => (await row()).cols === 4);
         await ui.click('.aiTab[data-ai=bottom]');
         await until('3개', async () => (await row()).n === 3);
         await ui.click('.aiTab[data-ai=left]');
