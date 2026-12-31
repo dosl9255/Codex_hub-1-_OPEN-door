@@ -13,9 +13,9 @@ const DEFAULTS = Object.freeze({
   version: 1,
   ais: [
     ai('top', 'ChatGPT', 'https://chatgpt.com/', '#0f8f6f', 'batch'),
-    ai('right', 'Claude', 'https://claude.ai/new', '#c4623f', 'copy'),
-    ai('bottom', 'Grok', 'https://grok.com/', '#30363d', 'batch'),
-    ai('left', 'Gemini', 'https://gemini.google.com/app', '#3b6fd8', 'batch'),
+    ai('right', 'Claude', 'https://claude.ai/new', '#cf6038', 'copy'),
+    ai('bottom', 'Grok', 'https://grok.com/', '#1d1d1f', 'batch'),
+    ai('left', 'Gemini', 'https://gemini.google.com/app', '#2f6fe4', 'batch'),
   ],
   shortcuts: [
     { id: 'naver', name: '네이버', url: 'https://www.naver.com/' },

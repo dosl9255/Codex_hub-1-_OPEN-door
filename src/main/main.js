@@ -11,7 +11,7 @@ if (process.env.AI_LAUNCHER_DATA) app.setPath('userData', path.resolve(process.e
 
 const RENDERER = path.join(__dirname, '..', 'renderer');
 const APP_ICON = path.join(RENDERER, 'icons', 'app.png');
-const WORK_SIZE = { single: [480, 720], compare: [1080, 740], settings: [640, 700] };
+const WORK_SIZE = { single: [480, 720], compare: [1080, 740, 800], settings: [640, 700] };
 const COMPOSE = { width: 372, height: 236 };
 
 // widget: 바탕화면 위젯, compose: 공용 질문 입력창, win: AI 화면·비교·설정 창
@@ -75,24 +75,22 @@ function clamp({ x, y, width, height }) {
   return { x: Math.round(inside(x, area.x, area.x + area.width - width)), y: Math.round(inside(y, area.y, area.y + area.height - height)), width, height };
 }
 
-// 작업 창은 위젯 옆에, 화면 밖으로 나가지 않게 연다.
+// 위젯의 왼쪽과 오른쪽 중 넓은 곳. 자리가 모자라면 줄이되, 너무 작아지면 겹치는 것을 허용한다.
+function besideWidget([w, h, min = w]) {
+  const near = widget.getBounds();
+  const area = screen.getDisplayMatching(near).workArea;
+  const left = near.x - area.x, right = area.x + area.width - near.x - near.width;
+  const width = Math.min(area.width, inside(Math.max(left, right) - 8, min, w));
+  const height = Math.min(h, area.height);
+  const x = right > left ? near.x + near.width + 8 : near.x - width - 8;
+  return clamp({ x, y: Math.round(near.y + near.height / 2 - height / 2), width, height });
+}
+
 function showWork(patch) {
   const kind = nav.screen;
   Object.assign(nav, patch);
   const changed = kind !== nav.screen;
-  if (!win.isVisible() || (changed && !win.isMaximized())) {
-    const area = screen.getDisplayMatching(widget.getBounds()).workArea;
-    const [w, h] = WORK_SIZE[nav.screen];
-    const width = Math.min(w, area.width), height = Math.min(h, area.height);
-    let { x, y } = win.getBounds();
-    if (!win.isVisible()) {
-      const near = widget.getBounds();
-      const left = near.x - width - 8, right = near.x + near.width + 8;
-      x = right + width <= area.x + area.width ? right : left >= area.x ? left : area.x + (area.width - width) / 2;
-      y = near.y + near.height / 2 - height / 2;
-    }
-    win.setBounds(clamp({ x: Math.round(x), y: Math.round(y), width, height }));
-  }
+  if (!win.isVisible() || (changed && !win.isMaximized())) win.setBounds(besideWidget(WORK_SIZE[nav.screen]));
   pushState();
   if (win.isMinimized()) win.restore();
   win.show();
@@ -261,7 +259,7 @@ function createWindows() {
   hideOnClose(compose);
   win = new BrowserWindow({
     width: 480, height: 720, minWidth: 380, minHeight: 420, show: false,
-    title: 'AI 런처', backgroundColor: '#e4ebf5', icon: APP_ICON, webPreferences: WEB,
+    title: 'AI 런처', backgroundColor: '#ffffff', icon: APP_ICON, webPreferences: WEB,
   });
   hideOnClose(win);
   applyOnTop();

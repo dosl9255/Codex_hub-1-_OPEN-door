@@ -179,6 +179,7 @@ function renderCompare() {
 }
 
 function render() {
+  if (ui.screen === 'single' && !ui.current) return; // 아직 연 AI가 없다
   document.body.dataset.screen = ui.screen;
   renderBar();
   if (ui.screen === 'single') fillSlot($('singleView'), aiOf(ui.current));
