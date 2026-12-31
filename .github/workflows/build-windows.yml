@@ -64,6 +64,12 @@ jobs:
         with:
           name: AI-Launcher-Windows
           path: dist
-      - run: gh release create "$GITHUB_REF_NAME" dist/*.exe --verify-tag --title "AI 런처 $GITHUB_REF_NAME" --notes-file docs/release-notes.md
+      - name: 릴리스에 설치 파일 올리기
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.exe --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/*.exe --verify-tag --title "AI 런처 $GITHUB_REF_NAME" --notes-file docs/release-notes.md
+          fi
         env:
           GH_TOKEN: ${{ github.token }}
